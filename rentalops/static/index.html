@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>렌탈 운영 대시보드 (데모)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d2433; --sub:#667085; --line:#e4e7ec; --accent:#2f6fed; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 24px 0; display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; }
+  h1 { font-size:20px; margin:0; } .demo { color:var(--sub); font-size:13px; font-weight:400; margin-left:6px; }
+  select, input { font:inherit; padding:6px 10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  nav { display:flex; gap:4px; padding:16px 24px 0; flex-wrap:wrap; }
+  nav button { border:0; background:none; padding:8px 14px; border-radius:8px; font:inherit; color:var(--sub); cursor:pointer; }
+  nav button.on { background:var(--ink); color:#fff; }
+  main { padding:16px 24px 40px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi, .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .kpi small { color:var(--sub); } .kpi b { display:block; font-size:22px; margin-top:4px; font-variant-numeric:tabular-nums; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { color:var(--sub); font-weight:500; } td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.click { cursor:pointer; } tr.click:hover { background:#f2f5fb; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:#eef2f6; }
+  .t-주의 { background:#fff4d6; } .t-긴급 { background:#ffe3d6; } .t-회수검토 { background:#ffd6dc; }
+  .bar { height:8px; background:#e9edf3; border-radius:99px; overflow:hidden; min-width:80px; }
+  .bar i { display:block; height:100%; background:var(--accent); }
+  .scroll { overflow-x:auto; } .muted { color:var(--sub); font-size:13px; }
+  .low { color:#0a7f44; font-weight:600; } .high { color:#c4320a; font-weight:600; }
+  dialog { border:0; border-radius:12px; max-width:720px; width:92vw; padding:20px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>렌탈 운영 대시보드<span class="demo">가짜 데이터 데모</span></h1>
+  <label class="muted">기준 월 <select id="month"></select></label>
+</header>
+<nav id="tabs">
+  <button data-tab="overview" class="on">현황</button>
+  <button data-tab="delinquent">미납 고객</button>
+  <button data-tab="partners">파트너사</button>
+  <button data-tab="settlement">정산</button>
+  <button data-tab="pricepick">렌탈픽</button>
+</nav>
+<main id="view"></main>
+<dialog id="detail"></dialog>
+
+<script>
+const $ = s => document.querySelector(s);
+const won = n => n == null ? '-' : n.toLocaleString('ko-KR') + '원';
+const api = p => fetch('/api' + p).then(r => r.ok ? r.json() : r.json().then(e => Promise.reject(e.detail)));
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let tab = 'overview';
+
+const months = []; for (let m = 1; m <= 11; m++) months.push(`2026-${String(m).padStart(2,'0')}`);
+$('#month').innerHTML = months.map(m => `<option>${m}</option>`).join('');
+$('#month').value = '2026-11';
+$('#month').onchange = render;
+$('#tabs').onclick = e => { if (!e.target.dataset.tab) return; tab = e.target.dataset.tab;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b === e.target)); render(); };
+
+async function render() {
+  const m = $('#month').value, v = $('#view');
+  v.innerHTML = '<p class="muted">불러오는 중…</p>';
+  try { v.innerHTML = await views[tab](m); bind(); }
+  catch (e) { v.innerHTML = `<p class="high">${esc(e)}</p>`; }
+}
+
+const views = {
+  async overview(m) {
+    const s = await api(`/summary/${m}`), p = await api(`/partners/${m}`);
+    const max = Math.max(...p.map(r => r.delinquency_rate), 1);
+    return `<div class="kpis">
+      <div class="kpi"><small>유효 계약</small><b>${s.active_contracts.toLocaleString()}</b></div>
+      <div class="kpi"><small>미납 계약</small><b>${s.delinquent_contracts}</b></div>
+      <div class="kpi"><small>월말 미납률</small><b>${s.delinquency_rate}%</b></div>
+      <div class="kpi"><small>월 수납률</small><b>${s.collection_rate}%</b></div>
+      <div class="kpi"><small>미납 금액</small><b>${won(s.unpaid_amount)}</b></div></div>
+      <div class="kpis">${Object.entries(s.by_stage).map(([k,n]) =>
+        `<div class="kpi"><small><span class="tag t-${k}">${k}</span></small><b>${n}명</b></div>`).join('')}</div>
+      <div class="card"><h3>파트너사별 미납률</h3><table>${p.map(r => `<tr><td>${esc(r.partner)}</td>
+        <td style="width:50%"><div class="bar"><i style="width:${r.delinquency_rate/max*100}%"></i></div></td>
+        <td class="n">${r.delinquency_rate}%</td></tr>`).join('')}</table></div>`;
+  },
+  async delinquent(m) {
+    const rows = await api(`/delinquent/${m}`);
+    return `<div class="card scroll"><p class="muted">${rows.length}건 · 위험 단계, 금액 순 · 행을 누르면 고객 상세</p><table>
+      <tr><th>단계</th><th>고객</th><th>파트너사</th><th>상품</th><th class="n">미납 회차</th><th class="n">미납액</th><th>최초 미납일</th><th class="n">안내 문자</th></tr>
+      ${rows.map(r => `<tr class="click" data-cust="${r.customer_id}"><td><span class="tag t-${r.stage}">${r.stage}</span></td>
+        <td>${esc(r.customer)}</td><td>${esc(r.partner)}</td><td>${esc(r.product)}</td>
+        <td class="n">${r.unpaid_count}</td><td class="n">${won(r.unpaid_amount)}</td><td>${r.oldest_due}</td><td class="n">${r.sms_count}</td></tr>`).join('')}
+      </table></div>`;
+  },
+  async partners(m) {
+    const p = await api(`/partners/${m}`);
+    return `<div class="card scroll"><table><tr><th>파트너사</th><th class="n">유효 계약</th><th class="n">미납 계약</th><th class="n">미납률</th><th class="n">미납액</th></tr>
+      ${p.map(r => `<tr><td>${esc(r.partner)}</td><td class="n">${r.active_contracts}</td><td class="n">${r.delinquent_contracts}</td>
+        <td class="n">${r.delinquency_rate}%</td><td class="n">${won(r.unpaid_amount)}</td></tr>`).join('')}</table></div>`;
+  },
+  async settlement(m) {
+    const s = await api(`/settlement/${m}`);
+    if (!s.length) return '<p class="muted">이 달에 인수 완료된 계약이 없습니다.</p>';
+    return `<div class="card scroll"><p class="muted">${m}에 인수 완료된 유효 계약 기준 · 취소 계약 제외 · 수수료는 계약 건별 올림</p><table>
+      <tr><th>파트너사</th><th class="n">계약</th><th class="n">수수료율</th><th class="n">공급가 합계</th><th class="n">수수료</th><th class="n">정산액</th></tr>
+      ${s.map(r => `<tr><td>${esc(r.partner)}</td><td class="n">${r.contracts}</td><td class="n">${r.commission_rate}%</td>
+        <td class="n">${won(r.supply_amount)}</td><td class="n">${won(r.commission)}</td><td class="n"><b>${won(r.settlement_amount)}</b></td></tr>`).join('')}
+      </table></div>`;
+  },
+  async pricepick() {
+    const models = await api('/models');
+    return `<div class="card"><label>모델 <select id="model">${models.map(x => `<option>${x}</option>`).join('')}</select></label>
+      <div id="cmp" style="margin-top:12px"></div></div>`;
+  },
+};
+
+function bind() {
+  document.querySelectorAll('tr[data-cust]').forEach(tr => tr.onclick = () => showCustomer(tr.dataset.cust));
+  const sel = $('#model'); if (sel) { sel.onchange = showPrices; showPrices(); }
+}
+
+async function showPrices() {
+  const r = await api(`/prices/${$('#model').value}`);
+  const names = Object.keys(r.rows[0].competitors);
+  $('#cmp').innerHTML = `<div class="scroll"><table><tr><th>기간</th><th class="n">우리</th>${names.map(n => `<th class="n">${n}</th>`).join('')}<th>최저가 대비</th></tr>
+    ${r.rows.map(x => `<tr><td>${x.term}개월</td><td class="n"><b>${won(x.ours)}</b></td>
+      ${names.map(n => `<td class="n">${won(x.competitors[n])}</td>`).join('')}
+      <td>${x.gap_vs_cheapest == null ? '<span class="muted">비교 불가</span>' :
+        x.gap_vs_cheapest <= 0 ? `<span class="low">우리가 최저 (${won(-x.gap_vs_cheapest)} 저렴)</span>` :
+        `<span class="high">${esc(x.cheapest.name)}보다 ${won(x.gap_vs_cheapest)} 비쌈</span>`}</td></tr>`).join('')}
+    </table></div>${Object.keys(r.errors).length ? `<p class="high">읽기 실패: ${esc(Object.keys(r.errors).join(', '))}</p>` : ''}`;
+}
+
+async function showCustomer(id) {
+  const c = await api(`/customer/${id}`), d = $('#detail');
+  d.innerHTML = `<h3>${esc(c.name)} <span class="muted">${esc(c.phone)}</span></h3>
+    ${c.contracts.map(k => `<div class="card" style="margin-bottom:10px"><b>${esc(k.product)}</b>
+      <span class="muted">${esc(k.partner)} · ${k.term_months}개월 · 월 ${won(k.monthly_fee)} · ${k.status === 'cancelled' ? '취소' : '인수 ' + k.delivered_on}</span>
+      <div class="scroll"><table><tr><th>회차</th><th>청구일</th><th class="n">금액</th><th>납부일</th></tr>
+      ${k.billings.map(b => `<tr><td>${b.seq}</td><td>${b.due_on}</td><td class="n">${won(b.amount)}</td>
+        <td class="${b.paid_on ? '' : 'high'}">${b.paid_on || '미납'}</td></tr>`).join('')}</table></div>
+      ${k.sms.length ? `<p class="muted">안내 문자 ${k.sms.length}건 · 최근 ${k.sms.at(-1).sent_on} ${esc(k.sms.at(-1).template)}</p>` : ''}</div>`).join('')}
+    <form method="dialog"><button>닫기</button></form>`;
+  d.showModal();
+}
+
+render();
+</script>
+</body>
+</html>

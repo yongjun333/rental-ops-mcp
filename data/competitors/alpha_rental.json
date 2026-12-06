@@ -1,0 +1,9 @@
+{
+  "_note": "가상 렌탈사 '알파렌탈'의 상품 목록 응답 예시 (지어낸 데이터)",
+  "items": [
+    {"modelCode": "SKY-RF800", "plans": [{"months": 36, "fee": 54900}, {"months": 48, "fee": 43900}, {"months": 60, "fee": 36900}]},
+    {"modelCode": "SKY-TV75", "plans": [{"months": 36, "fee": 57900}, {"months": 60, "fee": 40900}]},
+    {"modelCode": "WAVE-PW7", "plans": [{"months": 36, "fee": 31900}, {"months": 48, "fee": 25900}, {"months": 60, "fee": 22900}]},
+    {"modelCode": "PINE-MC500", "plans": [{"months": 48, "fee": 64900}, {"months": 60, "fee": 52900}]}
+  ]
+}
