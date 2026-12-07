@@ -35,7 +35,7 @@ def test_first_run_of_a_new_day_is_full():
 
 
 def test_summary_blind_spot_is_caught_by_daily_full_sync():
-    """요약값(미납 개월 수·금액)이 같은 채로 내용만 바뀌면 그날은 놓친다 — 그래서 매일 첫 실행을 전체로 돌린다."""
+    """드문 경계 사례: 요약값(미납 개월 수·금액)이 같은 채로 내용만 바뀌면 그날은 놓치고, 다음 날 첫 실행(전체 조회)에서 바로잡힌다."""
     api, state = make_world(120), SyncState()
     incremental_sync(api, state, day=0)
     c = next(c for c in api.contracts.values() if c.bills.count(False) == 1 and len(c.bills) >= 2)
